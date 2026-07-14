@@ -1,0 +1,262 @@
+server:
+  port: 8000
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: true
+              lower-case-service-id: true
+          routes:
+            # IAM auth/public routes (no JWT auth filter)
+            - id: iam-public-route
+              uri: lb://iam-service
+              predicates:
+                - Path=/propNest/IAM/auth/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: iamServiceCB
+                    fallbackUri: forward:/fallback
+                - name: RateLimiter
+                  args:
+                    capacity: 20
+                    refillRate: 5
+
+            # IAM private routes (requires JWT auth filter)
+            - id: iam-private-route
+              uri: lb://iam-service
+              predicates:
+                - Path=/propNest/IAM/admin/**, /propNest/IAM/users/me
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: iamServiceCB
+                    fallbackUri: forward:/fallback
+                - name: RateLimiter
+                  args:
+                    capacity: 10
+                    refillRate: 2
+
+            # Property Listing & Units routes (requires JWT auth filter)
+            - id: property-route
+              uri: lb://property-service
+              predicates:
+                - Path=/propNest/propertyListing/**
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: propertyServiceCB
+                    fallbackUri: forward:/fallback
+                - name: RateLimiter
+                  args:
+                    capacity: 15
+                    refillRate: 3
+
+            # Property Portfolio Analytics routes (requires JWT auth filter)
+            - id: property-analytics-route
+              uri: lb://property-service
+              predicates:
+                - Path=/analytics/occupancy, /analytics/avg-vacancy-days
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: propertyServiceCB
+                    fallbackUri: forward:/fallback
+
+            # Tenant & Lease routes (requires JWT auth filter)
+            - id: tenant-route
+              uri: lb://tenant-service
+              predicates:
+                - Path=/propNest/tenantOnboarding/**
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: tenantServiceCB
+                    fallbackUri: forward:/fallback
+                - name: RateLimiter
+                  args:
+                    capacity: 15
+                    refillRate: 3
+
+            # Tenant Analytics routes (requires JWT auth filter)
+            - id: tenant-analytics-route
+              uri: lb://tenant-service
+              predicates:
+                - Path=/analytics/lease-renewal-rate
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: tenantServiceCB
+                    fallbackUri: forward:/fallback
+
+            # Rent & Payment routes (requires JWT auth filter)
+            - id: rent-route
+              uri: lb://rent-service
+              predicates:
+                - Path=/propNest/rentdeposit/**
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: rentServiceCB
+                    fallbackUri: forward:/fallback
+                - name: RateLimiter
+                  args:
+                    capacity: 15
+                    refillRate: 3
+
+            # Rent Analytics routes (requires JWT auth filter)
+            - id: rent-analytics-route
+              uri: lb://rent-service
+              predicates:
+                - Path=/analytics/collection-efficiency
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: rentServiceCB
+                    fallbackUri: forward:/fallback
+
+            # Maintenance & Work Orders routes (requires JWT auth filter)
+            - id: maintenance-route
+              uri: lb://maintenance-service
+              predicates:
+                - Path=/propNest/maintenanceFacility/**
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: maintenanceServiceCB
+                    fallbackUri: forward:/fallback
+                - name: RateLimiter
+                  args:
+                    capacity: 15
+                    refillRate: 3
+
+            # Maintenance Analytics routes (requires JWT auth filter)
+            - id: maintenance-analytics-route
+              uri: lb://maintenance-service
+              predicates:
+                - Path=/analytics/maintenance-cost
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: maintenanceServiceCB
+                    fallbackUri: forward:/fallback
+
+            # Compliance & Inspection routes (requires JWT auth filter)
+            - id: inspection-route
+              uri: lb://inspection-service
+              predicates:
+                - Path=/propNest/compliance/**, /propNest/inspection/**
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: inspectionServiceCB
+                    fallbackUri: forward:/fallback
+                - name: RateLimiter
+                  args:
+                    capacity: 15
+                    refillRate: 3
+
+            # Inspection Analytics routes (requires JWT auth filter)
+            - id: inspection-analytics-route
+              uri: lb://inspection-service
+              predicates:
+                - Path=/analytics/compliance-score
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: inspectionServiceCB
+                    fallbackUri: forward:/fallback
+
+            # Analytics/Reports routes (requires JWT auth filter)
+            - id: analytics-route
+              uri: lb://analytics-service
+              predicates:
+                - Path=/propNest/propertyAnalytics/**
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: analyticsServiceCB
+                    fallbackUri: forward:/fallback
+
+            # Notifications routes (requires JWT auth filter)
+            - id: notification-route
+              uri: lb://notification-service
+              predicates:
+                - Path=/propNest/notificationsAlerts/**
+              filters:
+                - JwtAuthentication
+                - name: CircuitBreaker
+                  args:
+                    name: notificationServiceCB
+                    fallbackUri: forward:/fallback
+                - name: RateLimiter
+                  args:
+                    capacity: 20
+                    refillRate: 5
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+# Shared JWT Secret & Issuer with Module 1 (IAM)
+propnest:
+  jwt:
+    secret: Y2hhbmdlLXRoaXMtc2VjcmV0LWtleS1mb3ItcHJvcG5lc3QtaWFtLWp3dC1zaWduaW5nLTI1Ng==
+    issuer: propNest-IAM
+
+# Resilience4J Configuration
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        permittedNumberOfCallsInHalfOpenState: 3
+        minimumNumberOfCalls: 5
+        waitDurationInOpenState: 10s
+        failureRateThreshold: 50
+    instances:
+      iamServiceCB:
+        baseConfig: default
+      propertyServiceCB:
+        baseConfig: default
+      tenantServiceCB:
+        baseConfig: default
+      rentServiceCB:
+        baseConfig: default
+      maintenanceServiceCB:
+        baseConfig: default
+      inspectionServiceCB:
+        baseConfig: default
+      analyticsServiceCB:
+        baseConfig: default
+      notificationServiceCB:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+
+logging:
+  level:
+    root: INFO
+    org.springframework.cloud.gateway: TRACE
+    com.cog.apigateway: DEBUG
